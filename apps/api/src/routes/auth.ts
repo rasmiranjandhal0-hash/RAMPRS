@@ -80,17 +80,30 @@ authRouter.post('/send-email-otp', async (req: Request, res: Response): Promise<
   await redis.set(`email_otp:${email}`, otpHash, 'EX', 300); // 5-minute TTL
 
   try {
-    const n8nRes = await fetch(env.N8N_WEBHOOK_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email,
-        otp,
-        full_name: fullName || 'Member',
-        sender: 'rasmiranjandhal0@gmail.com',
-        purpose: 'EMAIL_OTP_VERIFICATION',
-      }),
+    const payload = JSON.stringify({
+      email,
+      otp,
+      full_name: fullName || 'Member',
+      sender: 'rasmiranjandhal0@gmail.com',
+      purpose: 'EMAIL_OTP_VERIFICATION',
     });
+
+    const postToN8n = (url: string) =>
+      fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+      });
+
+    let n8nRes = await postToN8n(env.N8N_WEBHOOK_URL);
+    if (n8nRes.status === 404) {
+      const altUrl = env.N8N_WEBHOOK_URL.includes('/webhook-test/')
+        ? env.N8N_WEBHOOK_URL.replace('/webhook-test/', '/webhook/')
+        : env.N8N_WEBHOOK_URL.replace('/webhook/', '/webhook-test/');
+      if (altUrl !== env.N8N_WEBHOOK_URL) {
+        n8nRes = await postToN8n(altUrl);
+      }
+    }
 
     if (!n8nRes.ok) {
       const errText = await n8nRes.text();
