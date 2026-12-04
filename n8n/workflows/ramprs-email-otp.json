@@ -28,7 +28,13 @@
       "name": "Send OTP via rasmiranjandhal0@gmail.com",
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
-      "position": [520, 300]
+      "position": [520, 300],
+      "credentials": {
+        "smtp": {
+          "id": "ramprs-gmail-smtp",
+          "name": "RAMPRS Gmail SMTP"
+        }
+      }
     },
     {
       "parameters": {
