@@ -39,7 +39,7 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { \"sent\": true, \"workflow\": \"RAMPRS\", \"to\": $json.body.email || $('RAMPRS Signup Webhook').item.json.body.email } }}",
+        "responseBody": "={{ { \"sent\": true, \"workflow\": \"RAMPRS\", \"to\": $('RAMPRS Signup Webhook').item.json.body.email } }}",
         "options": {}
       },
       "id": "ramprs-respond-node",
