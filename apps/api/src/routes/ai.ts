@@ -111,25 +111,58 @@ aiRouter.post('/chat', async (req: Request, res: Response): Promise<void> => {
 
   if (env.GEMINI_API_KEY) {
     try {
-      const geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            system_instruction: {
-              parts: [{ text: systemPrompt }],
-            },
-            contents: [
-              ...history.map((h) => ({
-                role: h.role === 'assistant' ? 'model' : 'user',
-                parts: [{ text: h.content }],
-              })),
-              { role: 'user', parts: [{ text: message }] },
-            ],
-          }),
+      // Gemini requires contents to start with 'user' and alternate user/model turns
+      const priorHistory = history.filter((h) => h.content.trim().length > 0);
+      if (
+        priorHistory.length > 0 &&
+        priorHistory[priorHistory.length - 1].role === 'user' &&
+        priorHistory[priorHistory.length - 1].content.trim() === message.trim()
+      ) {
+        priorHistory.pop();
+      }
+      while (priorHistory.length > 0 && priorHistory[0].role === 'assistant') {
+        priorHistory.shift();
+      }
+
+      const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
+      for (const h of priorHistory) {
+        const role = h.role === 'assistant' ? 'model' : 'user';
+        const last = contents[contents.length - 1];
+        if (last && last.role === role) {
+          last.parts[0].text += `\n${h.content}`;
+        } else {
+          contents.push({ role, parts: [{ text: h.content }] });
         }
+      }
+      if (contents.length > 0 && contents[contents.length - 1].role === 'user') {
+        contents[contents.length - 1].parts[0].text = message;
+      } else {
+        contents.push({ role: 'user', parts: [{ text: message }] });
+      }
+
+      const callGeminiModel = async (modelId: string) =>
+        fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              system_instruction: {
+                parts: [{ text: systemPrompt }],
+              },
+              contents,
+            }),
+          }
+        );
+
+      const candidateModels = Array.from(
+        new Set([env.GEMINI_MODEL, 'gemini-3.5-flash-lite', 'gemini-2.5-flash'])
       );
+      let geminiRes = await callGeminiModel(candidateModels[0]);
+      for (let i = 1; i < candidateModels.length && geminiRes.status === 404; i++) {
+        console.warn(`⚠️ Gemini model "${candidateModels[i - 1]}" returned 404; trying ${candidateModels[i]}`);
+        geminiRes = await callGeminiModel(candidateModels[i]);
+      }
 
       if (geminiRes.ok) {
         const json = (await geminiRes.json()) as {
@@ -138,9 +171,12 @@ aiRouter.post('/chat', async (req: Request, res: Response): Promise<void> => {
           }>;
         };
         responseText = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+      } else {
+        const errBody = await geminiRes.text();
+        console.error(`❌ Gemini API HTTP ${geminiRes.status}:`, errBody);
       }
-    } catch {
-      // Fall back below if Gemini request fails
+    } catch (err) {
+      console.error('❌ Gemini API fetch error:', err);
     }
   } else if (env.LLM_API_KEY) {
     try {
