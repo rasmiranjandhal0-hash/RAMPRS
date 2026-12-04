@@ -465,7 +465,7 @@ function ZeroTrustLoginInner() {
 
             <div>
               <label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5">
-                6-Digit Lock Screen PIN
+                Create Your 6-Digit Lock Screen PIN
               </label>
               <input
                 type="password"
@@ -474,9 +474,12 @@ function ZeroTrustLoginInner() {
                 maxLength={6}
                 value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="••••••"
-                className="w-full border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-xs font-mono tracking-[0.4em] text-white focus:border-[#f27319] focus:outline-none"
+                placeholder="Choose any 6 digits (e.g. 123456)"
+                className="w-full border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-xs font-mono tracking-[0.2em] text-white placeholder:tracking-normal focus:border-[#f27319] focus:outline-none"
               />
+              <p className="mt-1 text-[10px] text-zinc-500">
+                You will use this 6-digit PIN to unlock the screen after inactivity.
+              </p>
             </div>
 
             <button
