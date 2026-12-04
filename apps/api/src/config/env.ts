@@ -36,6 +36,7 @@ const envSchema = z.object({
   GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   ELEVENLABS_API_KEY: z.string().default(''),
   ELEVENLABS_VOICE_ID: z.string().default('pNInz6obpgDQGcFmaJgB'),
+  N8N_WEBHOOK_URL: z.string().default('http://localhost:5678/webhook/ramprs-email-otp'),
   ADMIN_IP_ALLOWLIST: z.string().default(''),
 });
 
@@ -75,6 +76,7 @@ export const env = parsed.success
       GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
       ELEVENLABS_API_KEY: process.env.ELEVENLABS_API_KEY || '',
       ELEVENLABS_VOICE_ID: process.env.ELEVENLABS_VOICE_ID || 'pNInz6obpgDQGcFmaJgB',
+      N8N_WEBHOOK_URL: process.env.N8N_WEBHOOK_URL || 'http://localhost:5678/webhook/ramprs-email-otp',
       ADMIN_IP_ALLOWLIST: process.env.ADMIN_IP_ALLOWLIST || '',
     };
 

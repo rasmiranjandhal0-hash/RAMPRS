@@ -8,6 +8,7 @@ import {
 } from '@ramprs/shared';
 import { supabaseAdmin } from '../lib/supabaseAdmin.js';
 import { redis } from '../lib/redis.js';
+import { env } from '../config/env.js';
 import {
   generateRecoveryCodes,
   hashArgon2id,
@@ -58,6 +59,98 @@ async function logSecurityEvent(
     // Audit logging should not block response if table isn't migrated yet
   }
 }
+
+/**
+ * POST /api/auth/send-email-otp
+ * Generates a 6-digit OTP and triggers the n8n "RAMPRS" automation webhook
+ * to send the OTP from rasmiranjandhal0@gmail.com to the entered email.
+ */
+authRouter.post('/send-email-otp', async (req: Request, res: Response): Promise<void> => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.toLowerCase().trim() : '';
+  const fullName = typeof req.body?.full_name === 'string' ? req.body.full_name.trim() : '';
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    res.status(400).json({ error: 'Enter a valid email address first' });
+    return;
+  }
+
+  const otp = crypto.randomInt(100000, 999999).toString();
+  const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
+
+  await redis.set(`email_otp:${email}`, otpHash, 'EX', 300); // 5-minute TTL
+
+  try {
+    const n8nRes = await fetch(env.N8N_WEBHOOK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        otp,
+        full_name: fullName || 'Member',
+        sender: 'rasmiranjandhal0@gmail.com',
+        purpose: 'EMAIL_OTP_VERIFICATION',
+      }),
+    });
+
+    if (!n8nRes.ok) {
+      const errText = await n8nRes.text();
+      console.error(`❌ n8n RAMPRS webhook HTTP ${n8nRes.status}:`, errText);
+      res.status(502).json({
+        error: 'n8n RAMPRS automation failed to send email. Ensure Gmail credentials are connected in n8n (http://localhost:5678).',
+      });
+      return;
+    }
+
+    await logSecurityEvent(null, 'N8N_EMAIL_OTP_DISPATCHED', req, { email });
+    res.status(200).json({
+      sent: true,
+      email,
+      message: `Verification OTP sent via n8n RAMPRS automation from rasmiranjandhal0@gmail.com to ${email}`,
+    });
+  } catch (err) {
+    console.error('❌ n8n RAMPRS webhook unreachable:', err);
+    res.status(502).json({
+      error: 'n8n RAMPRS automation is not reachable at N8N_WEBHOOK_URL.',
+    });
+  }
+});
+
+/**
+ * POST /api/auth/verify-email-otp
+ * Verifies the 6-digit email OTP sent via n8n RAMPRS automation.
+ */
+authRouter.post('/verify-email-otp', async (req: Request, res: Response): Promise<void> => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.toLowerCase().trim() : '';
+  const otp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : '';
+
+  if (!email || !/^\d{6}$/.test(otp)) {
+    res.status(400).json({ error: 'Valid email and 6-digit OTP are required' });
+    return;
+  }
+
+  const storedHash = await redis.get(`email_otp:${email}`);
+  if (!storedHash) {
+    res.status(401).json({ error: 'Email OTP expired or not requested' });
+    return;
+  }
+
+  const submittedHash = crypto.createHash('sha256').update(otp).digest('hex');
+  const isMatch = crypto.timingSafeEqual(
+    Buffer.from(storedHash),
+    Buffer.from(submittedHash)
+  );
+
+  if (!isMatch) {
+    res.status(401).json({ error: 'Invalid 6-digit email OTP' });
+    return;
+  }
+
+  await redis.del(`email_otp:${email}`);
+  await redis.set(`email_verified:${email}`, 'true', 'EX', 900); // 15-minute window to complete signup
+  await logSecurityEvent(null, 'N8N_EMAIL_OTP_VERIFIED', req, { email });
+
+  res.status(200).json({ verified: true, email });
+});
 
 /**
  * POST /api/auth/register

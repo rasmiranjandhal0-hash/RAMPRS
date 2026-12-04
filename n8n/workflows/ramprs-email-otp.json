@@ -1,0 +1,74 @@
+{
+  "name": "RAMPRS",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ramprs-email-otp",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "ramprs-webhook-node",
+      "name": "RAMPRS Signup Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "ramprs-email-otp"
+    },
+    {
+      "parameters": {
+        "fromEmail": "rasmiranjandhal0@gmail.com",
+        "toEmail": "={{ $json.body.email }}",
+        "subject": "=RAMPRS Account Verification OTP: {{ $json.body.otp }}",
+        "emailFormat": "html",
+        "html": "=<div style=\"background:#09090b;color:#ffffff;padding:32px;font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;border:1px solid #27272a;\"><p style=\"color:#f27319;font-size:11px;font-weight:700;letter-spacing:0.25em;text-transform:uppercase;margin:0 0 12px;\">RAMPRS ZERO-TRUST VERIFICATION</p><h2 style=\"margin:0 0 16px;font-size:22px;\">Verify your email address</h2><p style=\"color:#a1a1aa;font-size:14px;line-height:1.6;\">Hello {{ $json.body.full_name || 'Member' }}, use the 6-digit verification code below to confirm your RAMPRS account:</p><div style=\"background:#18181b;border:1px solid #f27319;padding:20px;text-align:center;margin:24px 0;\"><span style=\"font-family:monospace;font-size:32px;font-weight:800;letter-spacing:10px;color:#f27319;\">{{ $json.body.otp }}</span></div><p style=\"color:#71717a;font-size:12px;\">This code expires in 5 minutes. Sent via RAMPRS Automation (rasmiranjandhal0@gmail.com).</p></div>",
+        "options": {}
+      },
+      "id": "ramprs-email-node",
+      "name": "Send OTP via rasmiranjandhal0@gmail.com",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [520, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"sent\": true, \"workflow\": \"RAMPRS\", \"to\": $json.body.email || $('RAMPRS Signup Webhook').item.json.body.email } }}",
+        "options": {}
+      },
+      "id": "ramprs-respond-node",
+      "name": "Respond to RAMPRS API",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [800, 300]
+    }
+  ],
+  "connections": {
+    "RAMPRS Signup Webhook": {
+      "main": [
+        [
+          {
+            "node": "Send OTP via rasmiranjandhal0@gmail.com",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send OTP via rasmiranjandhal0@gmail.com": {
+      "main": [
+        [
+          {
+            "node": "Respond to RAMPRS API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

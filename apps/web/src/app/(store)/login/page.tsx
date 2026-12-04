@@ -29,7 +29,72 @@ function ZeroTrustLoginInner() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Email OTP verification via n8n RAMPRS automation
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailOtpCode, setEmailOtpCode] = useState('');
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [emailVerifyLoading, setEmailVerifyLoading] = useState(false);
+  const [emailVerifyMsg, setEmailVerifyMsg] = useState('');
+
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+
+  async function handleSendEmailOtp() {
+    if (!email.trim()) {
+      setErrorMsg('Please enter your email address before clicking Verify.');
+      return;
+    }
+    setEmailVerifyLoading(true);
+    setErrorMsg('');
+    setEmailVerifyMsg('');
+
+    try {
+      const res = await fetch(`${apiUrl}/api/auth/send-email-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, full_name: fullName }),
+      });
+      const data = (await res.json()) as { sent?: boolean; message?: string; error?: string };
+      if (!res.ok || !data.sent) {
+        setErrorMsg(data.error || 'Failed to trigger n8n RAMPRS email automation.');
+        return;
+      }
+      setEmailOtpSent(true);
+      setEmailVerifyMsg(data.message || 'OTP sent to your email.');
+    } catch {
+      setErrorMsg('Network error triggering email verification.');
+    } finally {
+      setEmailVerifyLoading(false);
+    }
+  }
+
+  async function handleConfirmEmailOtp() {
+    if (emailOtpCode.length !== 6) {
+      setErrorMsg('Enter the 6-digit OTP sent to your email.');
+      return;
+    }
+    setEmailVerifyLoading(true);
+    setErrorMsg('');
+
+    try {
+      const res = await fetch(`${apiUrl}/api/auth/verify-email-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, otp: emailOtpCode }),
+      });
+      const data = (await res.json()) as { verified?: boolean; error?: string };
+      if (!res.ok || !data.verified) {
+        setErrorMsg(data.error || 'Invalid email OTP.');
+        return;
+      }
+      setEmailVerified(true);
+      setEmailOtpSent(false);
+      setEmailVerifyMsg('Email verified via RAMPRS n8n automation.');
+    } catch {
+      setErrorMsg('Network error verifying email OTP.');
+    } finally {
+      setEmailVerifyLoading(false);
+    }
+  }
 
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
@@ -197,14 +262,57 @@ function ZeroTrustLoginInner() {
               <label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5">
                 Email Address
               </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="member@ramprs.com"
-                className="w-full border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-xs text-white focus:border-[#f27319] focus:outline-none"
-              />
+              <div className="flex gap-2">
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (emailVerified) setEmailVerified(false);
+                  }}
+                  placeholder="member@ramprs.com"
+                  className="flex-1 border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-xs text-white focus:border-[#f27319] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleSendEmailOtp}
+                  disabled={emailVerifyLoading || !email.trim()}
+                  className={`px-4 py-2.5 text-[11px] font-bold uppercase tracking-widest border transition-colors ${
+                    emailVerified
+                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                      : 'border-[#f27319] bg-[#f27319]/15 text-[#f27319] hover:bg-[#f27319] hover:text-zinc-950'
+                  } disabled:opacity-40`}
+                >
+                  {emailVerifyLoading ? '...' : emailVerified ? 'Verified' : 'Verify'}
+                </button>
+              </div>
+
+              {emailVerifyMsg && (
+                <p className="mt-1.5 text-[11px] text-emerald-400">{emailVerifyMsg}</p>
+              )}
+
+              {emailOtpSent && !emailVerified && (
+                <div className="mt-2.5 flex gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={emailOtpCode}
+                    onChange={(e) => setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="Enter 6-digit OTP"
+                    className="flex-1 border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-mono tracking-[0.35em] text-white focus:border-[#f27319] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleConfirmEmailOtp}
+                    disabled={emailVerifyLoading || emailOtpCode.length !== 6}
+                    className="bg-emerald-500 px-3.5 py-2 text-[11px] font-bold uppercase tracking-widest text-zinc-950 hover:opacity-90 disabled:opacity-40"
+                  >
+                    Confirm
+                  </button>
+                </div>
+              )}
             </div>
 
             <div>
@@ -252,14 +360,57 @@ function ZeroTrustLoginInner() {
               <label className="block text-[10px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5">
                 Email Address
               </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="member@ramprs.com"
-                className="w-full border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-xs text-white focus:border-[#f27319] focus:outline-none"
-              />
+              <div className="flex gap-2">
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (emailVerified) setEmailVerified(false);
+                  }}
+                  placeholder="member@ramprs.com"
+                  className="flex-1 border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-xs text-white focus:border-[#f27319] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleSendEmailOtp}
+                  disabled={emailVerifyLoading || !email.trim()}
+                  className={`px-4 py-2.5 text-[11px] font-bold uppercase tracking-widest border transition-colors ${
+                    emailVerified
+                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                      : 'border-[#f27319] bg-[#f27319]/15 text-[#f27319] hover:bg-[#f27319] hover:text-zinc-950'
+                  } disabled:opacity-40`}
+                >
+                  {emailVerifyLoading ? '...' : emailVerified ? 'Verified' : 'Verify'}
+                </button>
+              </div>
+
+              {emailVerifyMsg && (
+                <p className="mt-1.5 text-[11px] text-emerald-400">{emailVerifyMsg}</p>
+              )}
+
+              {emailOtpSent && !emailVerified && (
+                <div className="mt-2.5 flex gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={emailOtpCode}
+                    onChange={(e) => setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="Enter 6-digit OTP"
+                    className="flex-1 border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-mono tracking-[0.35em] text-white focus:border-[#f27319] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleConfirmEmailOtp}
+                    disabled={emailVerifyLoading || emailOtpCode.length !== 6}
+                    className="bg-emerald-500 px-3.5 py-2 text-[11px] font-bold uppercase tracking-widest text-zinc-950 hover:opacity-90 disabled:opacity-40"
+                  >
+                    Confirm
+                  </button>
+                </div>
+              )}
             </div>
 
             <div>
