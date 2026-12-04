@@ -77,7 +77,7 @@ authRouter.post('/send-email-otp', async (req: Request, res: Response): Promise<
   const otp = crypto.randomInt(100000, 999999).toString();
   const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
 
-  await redis.set(`email_otp:${email}`, otpHash, 'EX', 300); // 5-minute TTL
+  await redis.set(`email_otp:${email}`, otpHash, 'EX', 60); // 60-second strict TTL
 
   try {
     const payload = JSON.stringify({
@@ -93,6 +93,7 @@ authRouter.post('/send-email-otp', async (req: Request, res: Response): Promise<
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: payload,
+        signal: AbortSignal.timeout(4000),
       });
 
     let n8nRes = await postToN8n(env.N8N_WEBHOOK_URL);
@@ -109,16 +110,17 @@ authRouter.post('/send-email-otp', async (req: Request, res: Response): Promise<
       const errText = await n8nRes.text();
       console.error(`❌ n8n RAMPRS webhook HTTP ${n8nRes.status}:`, errText);
       res.status(502).json({
-        error: 'n8n RAMPRS automation failed to send email. Ensure Gmail credentials are connected in n8n (http://localhost:5678).',
+        error: 'n8n RAMPRS automation failed to trigger. Ensure RAMPRS workflow is active in n8n (http://localhost:5678).',
       });
       return;
     }
 
-    await logSecurityEvent(null, 'N8N_EMAIL_OTP_DISPATCHED', req, { email });
+    await logSecurityEvent(null, 'N8N_EMAIL_OTP_DISPATCHED', req, { email, ttl_seconds: 60 });
     res.status(200).json({
       sent: true,
       email,
-      message: `Verification OTP sent via n8n RAMPRS automation from rasmiranjandhal0@gmail.com to ${email}`,
+      expires_in_seconds: 60,
+      message: `60-second OTP dispatched from rasmiranjandhal0@gmail.com to ${email}`,
     });
   } catch (err) {
     console.error('❌ n8n RAMPRS webhook unreachable:', err);

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Lock, KeyRound, ShieldCheck, AlertCircle, UserPlus, CheckCircle2 } from 'lucide-react';
@@ -29,12 +29,21 @@ function ZeroTrustLoginInner() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Email OTP verification via n8n RAMPRS automation
+  // Email OTP verification via n8n RAMPRS automation (60-second TTL)
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailOtpCode, setEmailOtpCode] = useState('');
   const [emailVerified, setEmailVerified] = useState(false);
   const [emailVerifyLoading, setEmailVerifyLoading] = useState(false);
   const [emailVerifyMsg, setEmailVerifyMsg] = useState('');
+  const [otpSecondsLeft, setOtpSecondsLeft] = useState(0);
+
+  useEffect(() => {
+    if (!emailOtpSent || emailVerified || otpSecondsLeft <= 0) return;
+    const timer = setInterval(() => {
+      setOtpSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [emailOtpSent, emailVerified, otpSecondsLeft]);
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
@@ -53,13 +62,20 @@ function ZeroTrustLoginInner() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, full_name: fullName }),
       });
-      const data = (await res.json()) as { sent?: boolean; message?: string; error?: string };
+      const data = (await res.json()) as {
+        sent?: boolean;
+        expires_in_seconds?: number;
+        message?: string;
+        error?: string;
+      };
       if (!res.ok || !data.sent) {
         setErrorMsg(data.error || 'Failed to trigger n8n RAMPRS email automation.');
         return;
       }
       setEmailOtpSent(true);
-      setEmailVerifyMsg(data.message || 'OTP sent to your email.');
+      setEmailOtpCode('');
+      setOtpSecondsLeft(data.expires_in_seconds || 60);
+      setEmailVerifyMsg(data.message || '60-second OTP sent to your email.');
     } catch {
       setErrorMsg('Network error triggering email verification.');
     } finally {
@@ -293,24 +309,34 @@ function ZeroTrustLoginInner() {
               )}
 
               {emailOtpSent && !emailVerified && (
-                <div className="mt-2.5 flex gap-2">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={emailOtpCode}
-                    onChange={(e) => setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="Enter 6-digit OTP"
-                    className="flex-1 border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-mono tracking-[0.35em] text-white focus:border-[#f27319] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleConfirmEmailOtp}
-                    disabled={emailVerifyLoading || emailOtpCode.length !== 6}
-                    className="bg-emerald-500 px-3.5 py-2 text-[11px] font-bold uppercase tracking-widest text-zinc-950 hover:opacity-90 disabled:opacity-40"
-                  >
-                    Confirm
-                  </button>
+                <div className="mt-2.5 space-y-2">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={emailOtpCode}
+                      onChange={(e) => setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder={otpSecondsLeft > 0 ? `OTP (${otpSecondsLeft}s)` : 'OTP Expired'}
+                      className="flex-1 border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-mono tracking-[0.35em] text-white focus:border-[#f27319] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleConfirmEmailOtp}
+                      disabled={emailVerifyLoading || emailOtpCode.length !== 6 || otpSecondsLeft === 0}
+                      className="bg-emerald-500 px-3.5 py-2 text-[11px] font-bold uppercase tracking-widest text-zinc-950 hover:opacity-90 disabled:opacity-40"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSendEmailOtp}
+                      disabled={emailVerifyLoading || otpSecondsLeft > 0}
+                      className="border border-zinc-700 px-3 py-2 text-[11px] font-bold uppercase tracking-widest text-zinc-200 hover:border-[#f27319] hover:text-[#f27319] disabled:opacity-40"
+                    >
+                      {otpSecondsLeft > 0 ? `Resend (${otpSecondsLeft}s)` : 'Resend'}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -391,24 +417,34 @@ function ZeroTrustLoginInner() {
               )}
 
               {emailOtpSent && !emailVerified && (
-                <div className="mt-2.5 flex gap-2">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={emailOtpCode}
-                    onChange={(e) => setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="Enter 6-digit OTP"
-                    className="flex-1 border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-mono tracking-[0.35em] text-white focus:border-[#f27319] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleConfirmEmailOtp}
-                    disabled={emailVerifyLoading || emailOtpCode.length !== 6}
-                    className="bg-emerald-500 px-3.5 py-2 text-[11px] font-bold uppercase tracking-widest text-zinc-950 hover:opacity-90 disabled:opacity-40"
-                  >
-                    Confirm
-                  </button>
+                <div className="mt-2.5 space-y-2">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={emailOtpCode}
+                      onChange={(e) => setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder={otpSecondsLeft > 0 ? `OTP (${otpSecondsLeft}s)` : 'OTP Expired'}
+                      className="flex-1 border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-mono tracking-[0.35em] text-white focus:border-[#f27319] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleConfirmEmailOtp}
+                      disabled={emailVerifyLoading || emailOtpCode.length !== 6 || otpSecondsLeft === 0}
+                      className="bg-emerald-500 px-3.5 py-2 text-[11px] font-bold uppercase tracking-widest text-zinc-950 hover:opacity-90 disabled:opacity-40"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSendEmailOtp}
+                      disabled={emailVerifyLoading || otpSecondsLeft > 0}
+                      className="border border-zinc-700 px-3 py-2 text-[11px] font-bold uppercase tracking-widest text-zinc-200 hover:border-[#f27319] hover:text-[#f27319] disabled:opacity-40"
+                    >
+                      {otpSecondsLeft > 0 ? `Resend (${otpSecondsLeft}s)` : 'Resend'}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
