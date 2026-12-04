@@ -107,8 +107,42 @@ aiRouter.post('/chat', async (req: Request, res: Response): Promise<void> => {
   }
 
   let responseText = '';
+  const systemPrompt = `You are Kurama, the concise, refined Nine-Tailed Orange Fox AI concierge for RAMPRS luxury streetwear. Live catalog highlights: ${catalogSummary}. Keep replies under 3 sentences.`;
 
-  if (env.LLM_API_KEY) {
+  if (env.GEMINI_API_KEY) {
+    try {
+      const geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: {
+              parts: [{ text: systemPrompt }],
+            },
+            contents: [
+              ...history.map((h) => ({
+                role: h.role === 'assistant' ? 'model' : 'user',
+                parts: [{ text: h.content }],
+              })),
+              { role: 'user', parts: [{ text: message }] },
+            ],
+          }),
+        }
+      );
+
+      if (geminiRes.ok) {
+        const json = (await geminiRes.json()) as {
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string }> };
+          }>;
+        };
+        responseText = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+      }
+    } catch {
+      // Fall back below if Gemini request fails
+    }
+  } else if (env.LLM_API_KEY) {
     try {
       const llmRes = await fetch(env.LLM_API_URL, {
         method: 'POST',
@@ -120,10 +154,7 @@ aiRouter.post('/chat', async (req: Request, res: Response): Promise<void> => {
           model: env.LLM_MODEL,
           stream: false,
           messages: [
-            {
-              role: 'system',
-              content: `You are Kurama, the concise, refined Nine-Tailed Orange Fox AI concierge for RAMPRS luxury streetwear. Live catalog highlights: ${catalogSummary}. Keep replies under 3 sentences.`,
-            },
+            { role: 'system', content: systemPrompt },
             ...history,
             { role: 'user', content: message },
           ],
