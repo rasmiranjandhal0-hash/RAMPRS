@@ -1,9 +1,33 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Send, X, Sparkles, ShieldAlert } from 'lucide-react';
+import { Send, X, Sparkles, ShieldAlert, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import type { AvatarState, FoxSseEvent } from '@ramprs/shared';
+
+interface BrowserSpeechRecognitionEvent {
+  results: {
+    [index: number]: {
+      [index: number]: {
+        transcript: string;
+      };
+    };
+  };
+}
+
+interface BrowserSpeechRecognition {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onstart: (() => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
 
 interface ChatMessage {
   role: 'user' | 'assistant';
@@ -27,9 +51,34 @@ export function FoxAvatar() {
   const [isBlinking, setIsBlinking] = useState(false);
   const [eyeOffset, setEyeOffset] = useState({ x: 0, y: 0 });
   const [demoPointer, setDemoPointer] = useState<{ x: number; y: number } | null>(null);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [isListeningVoice, setIsListeningVoice] = useState(false);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+
+  const speakResponse = useCallback(
+    (text: string) => {
+      if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        setAvatarState('idle');
+        return;
+      }
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 1.03;
+        utterance.pitch = 1.05;
+        utterance.onstart = () => setAvatarState('speaking');
+        utterance.onend = () => setAvatarState('idle');
+        utterance.onerror = () => setAvatarState('idle');
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        setAvatarState('idle');
+      }
+    },
+    [voiceEnabled]
+  );
 
   // Periodic eye blink every 3–5 seconds
   useEffect(() => {
@@ -67,78 +116,145 @@ export function FoxAvatar() {
     setTimeout(() => setDemoPointer(null), 4000);
   }
 
-  async function handleSend(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = input.trim();
-    if (!trimmed) return;
+  const sendMessage = useCallback(
+    async (rawMessage: string) => {
+      const trimmed = rawMessage.trim();
+      if (!trimmed) return;
 
-    const nextHistory = [...messages, { role: 'user' as const, content: trimmed }];
-    setMessages([...nextHistory, { role: 'assistant', content: '' }]);
-    setInput('');
-    setAvatarState('thinking');
+      const nextHistory = [...messages, { role: 'user' as const, content: trimmed }];
+      setMessages([...nextHistory, { role: 'assistant', content: '' }]);
+      setInput('');
+      setAvatarState('thinking');
 
-    try {
-      const res = await fetch(`${apiUrl}/api/ai/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          message: trimmed,
-          current_path: typeof window !== 'undefined' ? window.location.pathname : '/',
-          history: nextHistory.slice(-10),
-        }),
-      });
+      let fullReply = '';
 
-      if (!res.body) throw new Error('No SSE stream');
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
+      try {
+        const res = await fetch(`${apiUrl}/api/ai/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            message: trimmed,
+            current_path: typeof window !== 'undefined' ? window.location.pathname : '/',
+            history: nextHistory.slice(-10),
+          }),
+        });
 
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split('\n\n');
-        buffer = events.pop() || '';
+        if (!res.body) throw new Error('No SSE stream');
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
 
-        for (const rawEvent of events) {
-          const line = rawEvent.trim();
-          if (!line.startsWith('data:')) continue;
-          const jsonStr = line.slice(5).trim();
-          if (!jsonStr) continue;
-          const evt = JSON.parse(jsonStr) as FoxSseEvent;
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const events = buffer.split('\n\n');
+          buffer = events.pop() || '';
 
-          setAvatarState(evt.avatarState);
-          if (evt.targetSelector) {
-            triggerDomDemonstration(evt.targetSelector);
-          }
-          if (evt.token) {
-            setMessages((prev) => {
-              const updated = [...prev];
-              const last = updated[updated.length - 1];
-              if (last && last.role === 'assistant') {
-                updated[updated.length - 1] = {
-                  ...last,
-                  content: last.content + evt.token,
-                };
-              }
-              return updated;
-            });
+          for (const rawEvent of events) {
+            const line = rawEvent.trim();
+            if (!line.startsWith('data:')) continue;
+            const jsonStr = line.slice(5).trim();
+            if (!jsonStr) continue;
+            const evt = JSON.parse(jsonStr) as FoxSseEvent;
+
+            setAvatarState(evt.avatarState);
+            if (evt.targetSelector) {
+              triggerDomDemonstration(evt.targetSelector);
+            }
+            if (evt.token) {
+              fullReply += evt.token;
+              setMessages((prev) => {
+                const updated = [...prev];
+                const last = updated[updated.length - 1];
+                if (last && last.role === 'assistant') {
+                  updated[updated.length - 1] = {
+                    ...last,
+                    content: last.content + evt.token,
+                  };
+                }
+                return updated;
+              });
+            }
           }
         }
+
+        if (fullReply.trim()) {
+          speakResponse(fullReply.trim());
+        }
+      } catch {
+        setAvatarState('alert');
+        setMessages((prev) => {
+          const updated = [...prev];
+          updated[updated.length - 1] = {
+            role: 'assistant',
+            content: 'Connection interrupted. Please ensure the RAMPRS API is running.',
+          };
+          return updated;
+        });
+        setTimeout(() => setAvatarState('idle'), 2000);
       }
-    } catch {
-      setAvatarState('alert');
-      setMessages((prev) => {
-        const updated = [...prev];
-        updated[updated.length - 1] = {
-          role: 'assistant',
-          content: 'Connection interrupted. Please ensure the RAMPRS API is running.',
-        };
-        return updated;
-      });
-      setTimeout(() => setAvatarState('idle'), 2000);
+    },
+    [apiUrl, messages, speakResponse]
+  );
+
+  function handleSend(e: React.FormEvent) {
+    e.preventDefault();
+    void sendMessage(input);
+  }
+
+  function toggleVoiceInput() {
+    if (typeof window === 'undefined') return;
+    if (isListeningVoice && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListeningVoice(false);
+      setAvatarState('idle');
+      return;
     }
+
+    const win = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionConstructor;
+      webkitSpeechRecognition?: SpeechRecognitionConstructor;
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: 'Voice input requires Chrome or Edge SpeechRecognition support.',
+        },
+      ]);
+      return;
+    }
+
+    const recognition = new SpeechRec();
+    recognition.lang = 'en-IN';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      setIsListeningVoice(true);
+      setAvatarState('listening');
+    };
+    recognition.onend = () => {
+      setIsListeningVoice(false);
+    };
+    recognition.onerror = () => {
+      setIsListeningVoice(false);
+      setAvatarState('idle');
+    };
+    recognition.onresult = (event: BrowserSpeechRecognitionEvent) => {
+      const transcript = event.results?.[0]?.[0]?.transcript;
+      if (transcript) {
+        void sendMessage(transcript);
+      }
+    };
+
+    recognitionRef.current = recognition;
+    recognition.start();
   }
 
   const headTilt = avatarState === 'listening' ? -8 : avatarState === 'demonstrating' ? 6 : 0;
@@ -181,17 +297,37 @@ export function FoxAvatar() {
                     Kurama AI • {avatarState}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsOpen(false);
-                    setAvatarState('idle');
-                  }}
-                  aria-label="Close AI Assistant"
-                  className="text-zinc-400 hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !voiceEnabled;
+                      setVoiceEnabled(next);
+                      if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                        window.speechSynthesis.cancel();
+                        setAvatarState('idle');
+                      }
+                    }}
+                    aria-label={voiceEnabled ? 'Mute Kurama Voice' : 'Enable Kurama Voice'}
+                    title={voiceEnabled ? 'Voice Output On' : 'Voice Output Muted'}
+                    className={`p-1 transition-colors ${
+                      voiceEnabled ? 'text-[#f27319]' : 'text-zinc-500 hover:text-zinc-300'
+                    }`}
+                  >
+                    {voiceEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsOpen(false);
+                      setAvatarState('idle');
+                    }}
+                    aria-label="Close AI Assistant"
+                    className="text-zinc-400 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="h-72 overflow-y-auto p-4 space-y-3 text-xs">
@@ -219,14 +355,27 @@ export function FoxAvatar() {
               </div>
 
               <form onSubmit={handleSend} className="flex border-t border-zinc-800">
+                <button
+                  type="button"
+                  onClick={toggleVoiceInput}
+                  aria-label={isListeningVoice ? 'Stop Listening' : 'Speak to Kurama'}
+                  title="Speak to Kurama"
+                  className={`px-3.5 transition-colors ${
+                    isListeningVoice
+                      ? 'bg-red-500/20 text-red-400 animate-pulse'
+                      : 'text-zinc-400 hover:text-[#f27319] hover:bg-zinc-900'
+                  }`}
+                >
+                  {isListeningVoice ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                </button>
                 <input
                   type="text"
                   value={input}
                   onFocus={() => setAvatarState('listening')}
                   onBlur={() => avatarState === 'listening' && setAvatarState('idle')}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder="Ask about sizing, drops, 2FA..."
-                  className="flex-1 bg-transparent px-4 py-3 text-xs text-white placeholder-zinc-500 focus:outline-none"
+                  placeholder={isListeningVoice ? 'Listening to your voice...' : 'Ask or speak to Kurama...'}
+                  className="flex-1 bg-transparent px-3 py-3 text-xs text-white placeholder-zinc-500 focus:outline-none"
                 />
                 <button
                   type="submit"
