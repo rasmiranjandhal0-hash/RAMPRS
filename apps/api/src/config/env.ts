@@ -32,6 +32,8 @@ const envSchema = z.object({
   LLM_API_KEY: z.string().default(''),
   LLM_API_URL: z.string().default('https://api.openai.com/v1/chat/completions'),
   LLM_MODEL: z.string().default('gpt-4o-mini'),
+  ELEVENLABS_API_KEY: z.string().default(''),
+  ELEVENLABS_VOICE_ID: z.string().default('pNInz6obpgDQGcFmaJgB'),
   ADMIN_IP_ALLOWLIST: z.string().default(''),
 });
 
@@ -67,6 +69,8 @@ export const env = parsed.success
       LLM_API_KEY: process.env.LLM_API_KEY || '',
       LLM_API_URL: process.env.LLM_API_URL || 'https://api.openai.com/v1/chat/completions',
       LLM_MODEL: process.env.LLM_MODEL || 'gpt-4o-mini',
+      ELEVENLABS_API_KEY: process.env.ELEVENLABS_API_KEY || '',
+      ELEVENLABS_VOICE_ID: process.env.ELEVENLABS_VOICE_ID || 'pNInz6obpgDQGcFmaJgB',
       ADMIN_IP_ALLOWLIST: process.env.ADMIN_IP_ALLOWLIST || '',
     };
 

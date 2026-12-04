@@ -164,3 +164,57 @@ aiRouter.post('/chat', async (req: Request, res: Response): Promise<void> => {
   res.write(`data: ${JSON.stringify({ avatarState: 'idle', done: true })}\n\n`);
   res.end();
 });
+
+/**
+ * POST /api/ai/tts
+ * Server-side ElevenLabs TTS proxy for Kurama's voice (keeps ELEVENLABS_API_KEY strictly on apps/api).
+ */
+aiRouter.post('/tts', async (req: Request, res: Response): Promise<void> => {
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  if (!text) {
+    res.status(400).json({ error: 'Text is required for TTS' });
+    return;
+  }
+
+  if (!env.ELEVENLABS_API_KEY) {
+    res.status(503).json({
+      error: 'ELEVENLABS_NOT_CONFIGURED',
+      fallback: true,
+    });
+    return;
+  }
+
+  try {
+    const elevenRes = await fetch(
+      `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(env.ELEVENLABS_VOICE_ID)}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'audio/mpeg',
+          'xi-api-key': env.ELEVENLABS_API_KEY,
+        },
+        body: JSON.stringify({
+          text: text.slice(0, 1200),
+          model_id: 'eleven_multilingual_v2',
+          voice_settings: {
+            stability: 0.45,
+            similarity_boost: 0.78,
+          },
+        }),
+      }
+    );
+
+    if (!elevenRes.ok) {
+      res.status(502).json({ error: 'ELEVENLABS_UPSTREAM_ERROR', fallback: true });
+      return;
+    }
+
+    const audioBuffer = Buffer.from(await elevenRes.arrayBuffer());
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).send(audioBuffer);
+  } catch {
+    res.status(502).json({ error: 'ELEVENLABS_FETCH_FAILED', fallback: true });
+  }
+});

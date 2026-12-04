@@ -59,8 +59,43 @@ export function FoxAvatar() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
   const speakResponse = useCallback(
-    (text: string) => {
-      if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    async (text: string) => {
+      if (!voiceEnabled || typeof window === 'undefined') {
+        setAvatarState('idle');
+        return;
+      }
+
+      // 1. Try server-side ElevenLabs Voice ID (ELEVENLABS_VOICE_ID / ELEVENLABS_API_KEY)
+      try {
+        const ttsRes = await fetch(`${apiUrl}/api/ai/tts`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ text }),
+        });
+
+        if (ttsRes.ok) {
+          const blob = await ttsRes.blob();
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          audio.onplay = () => setAvatarState('speaking');
+          audio.onended = () => {
+            URL.revokeObjectURL(url);
+            setAvatarState('idle');
+          };
+          audio.onerror = () => {
+            URL.revokeObjectURL(url);
+            setAvatarState('idle');
+          };
+          await audio.play();
+          return;
+        }
+      } catch {
+        // Fall back to browser SpeechSynthesis below
+      }
+
+      // 2. Fallback to browser SpeechSynthesis if ElevenLabs API key is not configured yet
+      if (!('speechSynthesis' in window)) {
         setAvatarState('idle');
         return;
       }
@@ -77,7 +112,7 @@ export function FoxAvatar() {
         setAvatarState('idle');
       }
     },
-    [voiceEnabled]
+    [apiUrl, voiceEnabled]
   );
 
   // Periodic eye blink every 3–5 seconds
