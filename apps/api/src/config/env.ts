@@ -21,6 +21,18 @@ const envSchema = z.object({
   // Resend
   RESEND_API_KEY: z.string().default('re_dummy_resend_api_key'),
   RESEND_FROM_EMAIL: z.string().default('RAMPRS Orders <orders@ramprs.com>'),
+
+  // CTO Blueprint: Redis, KMS/AES, JWT, AI Fox & Admin Perimeter
+  REDIS_URL: z.string().default('redis://127.0.0.1:6379'),
+  KMS_ENCRYPTION_KEY_HEX: z
+    .string()
+    .regex(/^[0-9a-fA-F]{64}$/, 'KMS_ENCRYPTION_KEY_HEX must be 64 hex chars (32 bytes)')
+    .default('0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters').default('ramprs_dev_jwt_secret_key_minimum_32_bytes_long'),
+  LLM_API_KEY: z.string().default(''),
+  LLM_API_URL: z.string().default('https://api.openai.com/v1/chat/completions'),
+  LLM_MODEL: z.string().default('gpt-4o-mini'),
+  ADMIN_IP_ALLOWLIST: z.string().default(''),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -47,5 +59,14 @@ export const env = parsed.success
       PAYMENT_WEBHOOK_SECRET: process.env.PAYMENT_WEBHOOK_SECRET || 'dummy_webhook_secret',
       RESEND_API_KEY: process.env.RESEND_API_KEY || 're_placeholder',
       RESEND_FROM_EMAIL: process.env.RESEND_FROM_EMAIL || 'RAMPRS Orders <orders@ramprs.com>',
+      REDIS_URL: process.env.REDIS_URL || 'redis://127.0.0.1:6379',
+      KMS_ENCRYPTION_KEY_HEX:
+        process.env.KMS_ENCRYPTION_KEY_HEX ||
+        '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      JWT_SECRET: process.env.JWT_SECRET || 'ramprs_dev_jwt_secret_key_minimum_32_bytes_long',
+      LLM_API_KEY: process.env.LLM_API_KEY || '',
+      LLM_API_URL: process.env.LLM_API_URL || 'https://api.openai.com/v1/chat/completions',
+      LLM_MODEL: process.env.LLM_MODEL || 'gpt-4o-mini',
+      ADMIN_IP_ALLOWLIST: process.env.ADMIN_IP_ALLOWLIST || '',
     };
 

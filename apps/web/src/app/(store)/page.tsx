@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { ProductCard } from '@/components/store/ProductCard';
+import { HolographicHero } from '@/components/HolographicHero';
 import { Product } from '@ramprs/shared';
 
 export const revalidate = 60; // Revalidate every 60 seconds
@@ -43,44 +44,44 @@ export default async function HomePage() {
 
   return (
     <div className="space-y-20 pb-20">
-      {/* Hero Section */}
-      <section className="relative h-[85vh] min-h-[580px] w-full flex items-center justify-center bg-black overflow-hidden">
-        <Image
-          src={heroImage}
-          alt="RAMPRS Campaign"
-          fill
-          priority
-          className="object-cover object-center opacity-65 scale-105 transition-transform duration-1000"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/40" />
+      {/* Minimalist 3D Holographic Hero Section (CTO Blueprint Gate 4) */}
+      <section
+        data-fox-target="holographic-hero"
+        className="relative min-h-[620px] w-full flex items-center bg-[#09090b] text-white overflow-hidden border-b border-zinc-800"
+      >
+        <div className="max-w-7xl mx-auto w-full px-6 py-16 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div className="lg:col-span-7 space-y-6 z-10">
+            <div className="inline-flex items-center gap-2 bg-zinc-900 px-4 py-1.5 border border-zinc-800 text-[11px] font-bold tracking-[0.22em] uppercase text-zinc-200">
+              <Sparkles size={14} className="text-[#f27319]" />
+              Zero-Trust Atelier • AW26
+            </div>
 
-        <div className="relative z-10 max-w-4xl mx-auto px-6 text-center text-white space-y-6">
-          <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/20 text-xs font-bold tracking-luxury uppercase">
-            <Sparkles size={14} className="text-amber-400" />
-            New Season Arrival
+            <h1 className="text-4xl sm:text-6xl font-black tracking-tight uppercase leading-[1.05]">
+              {heroTitle}
+            </h1>
+
+            <p className="max-w-xl text-sm sm:text-base text-zinc-400 font-normal leading-relaxed">
+              {heroSubtitle}
+            </p>
+
+            <div className="pt-4 flex flex-col sm:flex-row items-center gap-4">
+              <Link
+                href={heroCtaLink}
+                className="w-full sm:w-auto px-8 py-4 bg-[#f27319] text-zinc-950 text-xs font-bold uppercase tracking-[0.2em] hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
+              >
+                Explore Collection <ArrowRight size={14} />
+              </Link>
+              <Link
+                href="/collections/oversized-tees"
+                className="w-full sm:w-auto px-8 py-4 bg-transparent border border-zinc-700 text-white text-xs font-bold uppercase tracking-[0.2em] hover:border-white transition-colors text-center"
+              >
+                Oversized Fits
+              </Link>
+            </div>
           </div>
 
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-black tracking-luxury uppercase leading-tight drop-shadow-md">
-            {heroTitle}
-          </h1>
-
-          <p className="max-w-2xl mx-auto text-sm sm:text-base text-neutral-200 font-normal leading-relaxed">
-            {heroSubtitle}
-          </p>
-
-          <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link
-              href={heroCtaLink}
-              className="w-full sm:w-auto px-8 py-4 bg-white text-black text-xs font-bold uppercase tracking-luxury hover:bg-neutral-200 transition-all flex items-center justify-center gap-2"
-            >
-              Explore Collection <ArrowRight size={14} />
-            </Link>
-            <Link
-              href="/collections/oversized-tees"
-              className="w-full sm:w-auto px-8 py-4 bg-transparent border border-white text-white text-xs font-bold uppercase tracking-luxury hover:bg-white/10 transition-all text-center"
-            >
-              Oversized Fits
-            </Link>
+          <div className="lg:col-span-5 h-[360px] sm:h-[420px] w-full relative">
+            <HolographicHero />
           </div>
         </div>
       </section>

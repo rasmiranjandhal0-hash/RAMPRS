@@ -9,7 +9,9 @@ import {
   Palette,
   ArrowLeft,
   ShieldAlert,
+  KeyRound,
 } from 'lucide-react';
+import { LockScreen } from '@/components/LockScreen';
 
 export default function AdminLayout({
   children,
@@ -68,6 +70,12 @@ export default function AdminLayout({
             >
               <Palette size={16} /> Storefront CMS
             </Link>
+            <Link
+              href="/admin/quorum"
+              className="flex items-center gap-3 px-3 py-2.5 rounded text-[#f27319] hover:text-white hover:bg-neutral-900 transition-colors"
+            >
+              <KeyRound size={16} /> 5-of-5 OTP Quorum
+            </Link>
           </nav>
         </div>
 
@@ -80,7 +88,7 @@ export default function AdminLayout({
           </Link>
           <div className="flex items-center gap-2 text-[10px] text-neutral-500 font-mono">
             <ShieldAlert size={12} className="text-emerald-500" />
-            <span>Encrypted Session (2FA)</span>
+            <span>Isolated Admin • 2m Lock</span>
           </div>
         </div>
       </aside>
@@ -89,6 +97,7 @@ export default function AdminLayout({
       <main className="flex-1 p-6 md:p-10 overflow-y-auto">
         {children}
       </main>
+      <LockScreen idleTimeoutMs={2 * 60 * 1000} isAdmin />
     </div>
   );
 }

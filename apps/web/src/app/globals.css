@@ -3,8 +3,21 @@
 @tailwind utilities;
 
 :root {
-  --foreground-rgb: 10, 10, 10;
+  --foreground-rgb: 9, 9, 11;
   --background-rgb: 255, 255, 255;
+  --ramprs-fox-orange: #f27319;
+  --ramprs-obsidian: #09090b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 body {

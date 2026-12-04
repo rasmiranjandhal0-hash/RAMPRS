@@ -3,6 +3,8 @@ import { AnnouncementBar } from '@/components/store/AnnouncementBar';
 import { Navbar } from '@/components/store/Navbar';
 import { CartDrawer } from '@/components/store/CartDrawer';
 import { Footer } from '@/components/store/Footer';
+import { LockScreen } from '@/components/LockScreen';
+import { FoxAvatar } from '@/components/FoxAvatar';
 import { createClient } from '@/lib/supabase/server';
 
 export default async function StoreLayout({
@@ -35,6 +37,8 @@ export default async function StoreLayout({
       <main className="flex-1">{children}</main>
       <CartDrawer />
       <Footer />
+      <LockScreen idleTimeoutMs={5 * 60 * 1000} />
+      <FoxAvatar />
     </div>
   );
 }

@@ -1,0 +1,166 @@
+import { Router, Request, Response } from 'express';
+import { FoxChatRequestSchema, AvatarState } from '@ramprs/shared';
+import { supabaseAdmin } from '../lib/supabaseAdmin.js';
+import { env } from '../config/env.js';
+
+export const aiRouter: Router = Router();
+
+function writeSse(
+  res: Response,
+  payload: {
+    avatarState: AvatarState;
+    token?: string;
+    targetSelector?: string;
+    done?: boolean;
+    securityAlert?: string;
+  }
+) {
+  res.write(`data: ${JSON.stringify(payload)}\n\n`);
+}
+
+function detectGuidedTarget(message: string): { selector: string; hint: string } | null {
+  const lower = message.toLowerCase();
+  if (lower.includes('holo') || lower.includes('3d')) {
+    return {
+      selector: '[data-fox-target="holographic-hero"]',
+      hint: 'I am highlighting our 3D Holographic Fresnel Core right here on the landing canvas.',
+    };
+  }
+  if (lower.includes('shop') || lower.includes('drop') || lower.includes('product')) {
+    return {
+      selector: '[data-fox-target="featured-drops"]',
+      hint: 'Take a look at our curated RAMPRS drops — every piece is crafted in heavyweight cotton or linen.',
+    };
+  }
+  if (lower.includes('bag') || lower.includes('cart')) {
+    return {
+      selector: '[data-fox-target="cart-button"]',
+      hint: 'You can open your RAMPRS shopping bag anytime from the top-right navigation bar.',
+    };
+  }
+  return null;
+}
+
+/**
+ * POST /api/ai/chat
+ * Streaming SSE endpoint driving the interactive Nine-Tailed Orange Fox Avatar.
+ * LLM API keys remain strictly on apps/api.
+ */
+aiRouter.post('/chat', async (req: Request, res: Response): Promise<void> => {
+  const parsed = FoxChatRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid chat request', details: parsed.error.flatten() });
+    return;
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  const { message, history } = parsed.data;
+  const lower = message.toLowerCase();
+
+  // Security Alert check
+  if (
+    lower.includes('bypass 2fa') ||
+    lower.includes('sql injection') ||
+    lower.includes('steal token') ||
+    lower.includes('admin secret')
+  ) {
+    writeSse(res, {
+      avatarState: 'alert',
+      securityAlert: 'Zero-Trust Perimeter Active: Security policy violation detected.',
+      token: 'Zero-Trust Perimeter is active. I cannot assist with bypassing Argon2id, TOTP 2FA, or the 5-Custodian Admin Quorum.',
+    });
+    writeSse(res, { avatarState: 'idle', done: true });
+    res.end();
+    return;
+  }
+
+  writeSse(res, { avatarState: 'thinking' });
+
+  // Grounded catalog context from Supabase
+  let catalogSummary = 'RAMPRS Minimalist Streetwear & Tailored Essentials';
+  try {
+    const { data: products } = await supabaseAdmin
+      .from('products')
+      .select('title, slug, fit_type')
+      .eq('is_active', true)
+      .limit(5);
+    if (products && products.length > 0) {
+      catalogSummary = products
+        .map((p) => `${p.title} (${p.fit_type}, /products/${p.slug})`)
+        .join('; ');
+    }
+  } catch {
+    // Continue with default summary if DB is unreachable
+  }
+
+  const guidedTarget = detectGuidedTarget(message);
+  if (guidedTarget) {
+    writeSse(res, {
+      avatarState: 'demonstrating',
+      targetSelector: guidedTarget.selector,
+      token: `${guidedTarget.hint} `,
+    });
+  }
+
+  let responseText = '';
+
+  if (env.LLM_API_KEY) {
+    try {
+      const llmRes = await fetch(env.LLM_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${env.LLM_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: env.LLM_MODEL,
+          stream: false,
+          messages: [
+            {
+              role: 'system',
+              content: `You are Kurama, the concise, refined Nine-Tailed Orange Fox AI concierge for RAMPRS luxury streetwear. Live catalog highlights: ${catalogSummary}. Keep replies under 3 sentences.`,
+            },
+            ...history,
+            { role: 'user', content: message },
+          ],
+        }),
+      });
+
+      if (llmRes.ok) {
+        const json = (await llmRes.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        responseText = json.choices?.[0]?.message?.content?.trim() || '';
+      }
+    } catch {
+      // Fall back to grounded concierge response below
+    }
+  }
+
+  if (!responseText) {
+    if (lower.includes('size') || lower.includes('fit')) {
+      responseText =
+        'RAMPRS silhouettes span Slim, Regular, Oversized, and Relaxed fits across XS–XXL. Open any product page to inspect exact chest, shoulder, and length measurements in the Size Guide.';
+    } else if (lower.includes('2fa') || lower.includes('security') || lower.includes('lock')) {
+      responseText =
+        'Your RAMPRS session is protected by Argon2id hashing, mandatory RFC 6238 TOTP 2FA, and an automatic HTTP 423 Idle Lock Screen after 5 minutes of inactivity.';
+    } else {
+      responseText = `Welcome to RAMPRS. Featured pieces right now include ${catalogSummary}. Ask me about sizing, fabric care, holographic drops, or order tracking.`;
+    }
+  }
+
+  // Stream tokens cleanly with speaking state
+  const words = responseText.split(' ');
+  for (let i = 0; i < words.length; i++) {
+    const chunk = (i === 0 && !guidedTarget ? '' : ' ') + words[i];
+    writeSse(res, { avatarState: 'speaking', token: chunk });
+    await new Promise((resolve) => setTimeout(resolve, 28));
+  }
+
+  res.write(`data: ${JSON.stringify({ avatarState: 'idle', done: true })}\n\n`);
+  res.end();
+});

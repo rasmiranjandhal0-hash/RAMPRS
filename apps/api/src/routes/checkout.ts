@@ -15,6 +15,7 @@ import { razorpayClient } from '../lib/razorpay.js';
 import { resendClient } from '../lib/resend.js';
 import { env } from '../config/env.js';
 import { requireAuth, AuthenticatedRequest } from '../middleware/auth.js';
+import { computeOrderEscrowSplits } from './marketplace.js';
 import RamprsOrderConfirmation from '../emails/RamprsOrderConfirmation.js';
 
 export const checkoutRouter: Router = Router();
@@ -274,6 +275,15 @@ checkoutRouter.post('/verify-payment', requireAuth, async (req: AuthenticatedReq
       console.error('confirm_order_and_decrement_stock error:', rpcError);
       res.status(400).json({ error: rpcError.message || 'Failed to confirm order and decrement stock' });
       return;
+    }
+
+    // Place funds in escrow: compute per-seller splits and hold payouts
+    try {
+      await computeOrderEscrowSplits(order_id);
+    } catch (escrowErr) {
+      // Payment is confirmed; escrow creation failures are logged for ops retry,
+      // never surfaced as a customer-facing checkout failure.
+      console.error('Escrow split computation failed for order', order_id, escrowErr);
     }
 
     // Retrieve full order details and items for email confirmation

@@ -10,12 +10,15 @@ const config: Config = {
     extend: {
       colors: {
         ramprs: {
-          dark: '#0a0a0a',
-          charcoal: '#171717',
-          stone: '#737373',
-          cream: '#fafaf9',
-          accent: '#e11d48',
-          gold: '#d97706',
+          dark: '#09090b',
+          obsidian: '#09090b',
+          charcoal: '#18181b',
+          stone: '#71717a',
+          cream: '#ffffff',
+          accent: '#f27319',
+          fox: '#f27319',
+          holo: '#0dbfef',
+          gold: '#f27319',
         },
       },
       fontFamily: {

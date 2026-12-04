@@ -8,7 +8,7 @@ export const BRAND_NAME = 'RAMPRS' as const;
 export const SKU_REGEX = /^RAMPRS-[A-Z0-9-]+$/;
 export const DEEP_LINK_SCHEME = 'ramprs://' as const;
 
-export const UserRoleEnum = z.enum(['customer', 'admin', 'staff']);
+export const UserRoleEnum = z.enum(['customer', 'seller', 'admin', 'staff']);
 export type UserRole = z.infer<typeof UserRoleEnum>;
 
 export const ClothingSizeEnum = z.enum(['XS', 'S', 'M', 'L', 'XL', 'XXL']);
@@ -337,4 +337,342 @@ export function calculateShippingPaise(subtotalPaise: number, freeShippingThresh
   }
   return 9900; // Flat ₹99.00 shipping
 }
+
+// ==============================================================================
+// 11. MARKETPLACE: SELLERS, ESCROW & COMMISSION
+// ==============================================================================
+
+export const KycStatusEnum = z.enum(['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'SUSPENDED']);
+export type KycStatus = z.infer<typeof KycStatusEnum>;
+
+export const EscrowStatusEnum = z.enum(['HELD', 'RELEASED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'DISPUTED']);
+export type EscrowStatus = z.infer<typeof EscrowStatusEnum>;
+
+export const ItemFulfillmentStatusEnum = z.enum([
+  'PAID',
+  'PACKED',
+  'SHIPPED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'RETURN_REQUESTED',
+  'RETURNED',
+  'CANCELLED',
+]);
+export type ItemFulfillmentStatus = z.infer<typeof ItemFulfillmentStatusEnum>;
+
+export const DisputeTypeEnum = z.enum([
+  'RETURN_DISPUTE',
+  'NOT_RECEIVED',
+  'DAMAGED_ITEM',
+  'COUNTERFEIT_CLAIM',
+  'PAYOUT_CLAIM',
+  'REVIEW_ABUSE',
+  'CHARGEBACK',
+]);
+export type DisputeType = z.infer<typeof DisputeTypeEnum>;
+
+export const DisputeStatusEnum = z.enum(['OPEN', 'SELLER_RESPONSE_DUE', 'UNDER_REVIEW', 'RESOLVED', 'REJECTED']);
+export type DisputeStatus = z.infer<typeof DisputeStatusEnum>;
+
+export const DisputeResolutionEnum = z.enum(['REFUND_CUSTOMER', 'RELEASE_TO_SELLER', 'PARTIAL_REFUND', 'NO_ACTION']);
+export type DisputeResolution = z.infer<typeof DisputeResolutionEnum>;
+
+export const SellerProfileSchema = z.object({
+  id: z.string().uuid(),
+  user_id: z.string().uuid(),
+  store_name: z.string().min(2).max(80),
+  store_slug: z.string().regex(/^[a-z0-9-]+$/),
+  gst_number: z.string().nullable().optional(),
+  kyc_status: KycStatusEnum.default('PENDING'),
+  payout_threshold_paise: z.number().int().nonnegative().default(10000),
+  commission_rate_override: z.number().min(0).max(100).nullable().optional(),
+  performance_rating: z.number().min(0).max(5).default(0),
+  total_orders: z.number().int().nonnegative().default(0),
+  total_revenue_paise: z.number().int().nonnegative().default(0),
+  created_at: z.string().optional(),
+});
+export type SellerProfile = z.infer<typeof SellerProfileSchema>;
+
+export const CommissionRuleSchema = z.object({
+  id: z.string().uuid(),
+  category_id: z.string().uuid(),
+  commission_rate_percent: z.number().min(0).max(100),
+  fixed_closing_fee_paise: z.number().int().nonnegative().default(0),
+  logistics_margin_paise: z.number().int().nonnegative().default(0),
+  is_active: z.boolean().default(true),
+});
+export type CommissionRule = z.infer<typeof CommissionRuleSchema>;
+
+export const UpsertCommissionRuleSchema = z.object({
+  category_id: z.string().uuid(),
+  commission_rate_percent: z.number().min(0).max(100),
+  fixed_closing_fee_paise: z.number().int().nonnegative().default(0),
+  logistics_margin_paise: z.number().int().nonnegative().default(0),
+});
+export type UpsertCommissionRule = z.infer<typeof UpsertCommissionRuleSchema>;
+
+export const ReviewKycSchema = z.object({
+  kyc_status: KycStatusEnum,
+  verification_notes: z.string().max(2000).optional(),
+});
+export type ReviewKyc = z.infer<typeof ReviewKycSchema>;
+
+export const EscrowTransactionSchema = z.object({
+  id: z.string().uuid(),
+  order_id: z.string().uuid(),
+  seller_id: z.string().uuid(),
+  total_amount_paise: z.number().int().nonnegative(),
+  platform_commission_paise: z.number().int().nonnegative(),
+  gateway_fee_paise: z.number().int().nonnegative(),
+  logistics_deduction_paise: z.number().int().nonnegative(),
+  seller_payout_paise: z.number().int().nonnegative(),
+  status: EscrowStatusEnum,
+  released_at: z.string().nullable().optional(),
+  payout_reference: z.string().nullable().optional(),
+  created_at: z.string().optional(),
+});
+export type EscrowTransaction = z.infer<typeof EscrowTransactionSchema>;
+
+export const OpenDisputeSchema = z.object({
+  order_id: z.string().uuid(),
+  order_item_id: z.string().uuid(),
+  type: DisputeTypeEnum,
+  reason: z.string().min(10, 'Please describe the issue in at least 10 characters'),
+  evidence_urls: z.array(z.string().url()).max(5).default([]),
+});
+export type OpenDispute = z.infer<typeof OpenDisputeSchema>;
+
+export const ResolveDisputeSchema = z.object({
+  status: DisputeStatusEnum,
+  resolution: DisputeResolutionEnum.optional(),
+  resolution_amount_paise: z.number().int().nonnegative().optional(),
+  admin_notes: z.string().max(2000).optional(),
+});
+export type ResolveDispute = z.infer<typeof ResolveDisputeSchema>;
+
+export const SellerItemStatusUpdateSchema = z.object({
+  item_status: ItemFulfillmentStatusEnum,
+  courier_name: z.string().max(60).optional(),
+  awb_tracking_number: z.string().max(60).optional(),
+  tracking_url: z.string().url().optional(),
+});
+export type SellerItemStatusUpdate = z.infer<typeof SellerItemStatusUpdateSchema>;
+
+// ==============================================================================
+// 12. SPLIT-PAYMENT / COMMISSION CALCULATION ENGINE
+// Item Price - Platform Commission - Gateway Fees - Logistics Deduction = Seller Payout
+// All amounts in integer paise; rounding remainder always favors the seller.
+// ==============================================================================
+
+export const DEFAULT_GATEWAY_FEE_PERCENT = 2;
+
+export interface CommissionRuleInput {
+  commission_rate_percent: number;
+  fixed_closing_fee_paise: number;
+  logistics_margin_paise: number;
+}
+
+export interface SellerCommissionOverrideInput {
+  commission_rate_override?: number | null;
+}
+
+export interface SplitPaymentLineInput {
+  line_total_paise: number;
+  rule: CommissionRuleInput;
+  seller?: SellerCommissionOverrideInput;
+  gatewayFeePercent?: number;
+}
+
+export interface SplitPaymentLineResult {
+  line_total_paise: number;
+  platform_commission_paise: number;
+  gateway_fee_paise: number;
+  logistics_deduction_paise: number;
+  seller_payout_paise: number;
+  effective_commission_percent: number;
+}
+
+/**
+ * Compute the per-line marketplace split for one order item.
+ * Gateway fee is borne by the platform (deducted before the seller payout),
+ * so the seller receives item revenue minus commission minus gateway minus
+ * logistics. Integer math only; every rounding remainder flows to the seller.
+ */
+export function calculateSplitPaymentLine(input: SplitPaymentLineInput): SplitPaymentLineResult {
+  const { line_total_paise, rule, seller, gatewayFeePercent = DEFAULT_GATEWAY_FEE_PERCENT } = input;
+
+  if (!Number.isInteger(line_total_paise) || line_total_paise < 0) {
+    throw new Error('line_total_paise must be a non-negative integer');
+  }
+
+  const commissionPercent =
+    seller?.commission_rate_override != null ? seller.commission_rate_override : rule.commission_rate_percent;
+
+  const platform_commission_paise = Math.round((line_total_paise * commissionPercent) / 100);
+  const gateway_fee_paise = Math.round((line_total_paise * gatewayFeePercent) / 100);
+  const logistics_deduction_paise = rule.logistics_margin_paise;
+
+  const seller_payout_paise = Math.max(
+    0,
+    line_total_paise - platform_commission_paise - gateway_fee_paise - logistics_deduction_paise
+  );
+
+  return {
+    line_total_paise,
+    platform_commission_paise,
+    gateway_fee_paise,
+    logistics_deduction_paise,
+    seller_payout_paise,
+    effective_commission_percent: commissionPercent,
+  };
+}
+
+export interface SellerGroupSplitResult {
+  seller_id: string;
+  total_amount_paise: number;
+  platform_commission_paise: number;
+  gateway_fee_paise: number;
+  logistics_deduction_paise: number;
+  seller_payout_paise: number;
+  lines: SplitPaymentLineResult[];
+}
+
+/**
+ * Aggregate per-line splits for one seller's slice of an order. A final
+ * remainder adjustment pins the invariant
+ * seller_payout = total - commission - gateway - logistics exactly, absorbing
+ * any per-line rounding drift into the platform commission (never the seller).
+ */
+export function calculateSellerGroupSplit(
+  sellerId: string,
+  lines: Array<{ seller_id: string; result: SplitPaymentLineResult }>
+): SellerGroupSplitResult {
+  const own = lines.filter((l) => l.seller_id === sellerId).map((l) => l.result);
+  if (own.length === 0) {
+    throw new Error(`No split lines found for seller ${sellerId}`);
+  }
+
+  const sum = (pick: (r: SplitPaymentLineResult) => number) =>
+    own.reduce((acc, r) => acc + pick(r), 0);
+
+  const total_amount_paise = sum((r) => r.line_total_paise);
+  let platform_commission_paise = sum((r) => r.platform_commission_paise);
+  const gateway_fee_paise = sum((r) => r.gateway_fee_paise);
+  const logistics_deduction_paise = sum((r) => r.logistics_deduction_paise);
+  let seller_payout_paise = sum((r) => r.seller_payout_paise);
+
+  const invariant =
+    total_amount_paise - platform_commission_paise - gateway_fee_paise - logistics_deduction_paise;
+  if (seller_payout_paise !== invariant) {
+    platform_commission_paise += seller_payout_paise - invariant;
+    seller_payout_paise = invariant;
+  }
+
+  return {
+    seller_id: sellerId,
+    total_amount_paise,
+    platform_commission_paise,
+    gateway_fee_paise,
+    logistics_deduction_paise,
+    seller_payout_paise,
+    lines: own,
+  };
+}
+
+export function groupOrderItemsBySeller<T extends { seller_id: string }>(items: T[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const list = groups.get(item.seller_id);
+    if (list) {
+      list.push(item);
+    } else {
+      groups.set(item.seller_id, [item]);
+    }
+  }
+  return groups;
+}
+
+// ==============================================================================
+// 11. CTO Blueprint Security, 2FA, Lock Screen, Fox AI & 5-Person Quorum
+// ==============================================================================
+
+export const AvatarStateEnum = z.enum([
+  'idle',
+  'listening',
+  'thinking',
+  'speaking',
+  'demonstrating',
+  'alert',
+]);
+export type AvatarState = z.infer<typeof AvatarStateEnum>;
+
+export const SessionLockStatusEnum = z.enum(['ACTIVE', 'PRE_AUTH', 'LOCKED', 'REVOKED']);
+export type SessionLockStatus = z.infer<typeof SessionLockStatusEnum>;
+
+export const ZeroTrustLoginRequestSchema = z.object({
+  email: z.string().email('Valid email is required'),
+  password: z.string().min(8, 'Password must be at least 8 characters'),
+});
+export type ZeroTrustLoginRequest = z.infer<typeof ZeroTrustLoginRequestSchema>;
+
+export const ZeroTrustRegisterRequestSchema = z.object({
+  full_name: z.string().min(2, 'Full name is required'),
+  email: z.string().email('Valid email is required'),
+  password: z.string().min(12, 'Password must be at least 12 characters'),
+  pin: z.string().regex(/^\d{6}$/, 'Lock screen PIN must be 6 digits'),
+});
+export type ZeroTrustRegisterRequest = z.infer<typeof ZeroTrustRegisterRequestSchema>;
+
+export const TwoFactorVerifyRequestSchema = z.object({
+  pre_auth_token: z.string().min(16),
+  code: z.string().min(6).max(16), // 6-digit TOTP or recovery code
+  is_recovery_code: z.boolean().default(false),
+});
+export type TwoFactorVerifyRequest = z.infer<typeof TwoFactorVerifyRequestSchema>;
+
+export const LockScreenUnlockRequestSchema = z.object({
+  pin_or_totp: z.string().regex(/^\d{6}$/, 'Enter a 6-digit PIN or TOTP code'),
+  method: z.enum(['pin', 'totp']).default('pin'),
+});
+export type LockScreenUnlockRequest = z.infer<typeof LockScreenUnlockRequestSchema>;
+
+export const FoxChatRequestSchema = z.object({
+  message: z.string().min(1).max(2000),
+  current_path: z.string().default('/'),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string(),
+      })
+    )
+    .max(12)
+    .default([]),
+});
+export type FoxChatRequest = z.infer<typeof FoxChatRequestSchema>;
+
+export const FoxSseEventSchema = z.object({
+  avatarState: AvatarStateEnum,
+  token: z.string().optional(),
+  targetSelector: z.string().optional(),
+  done: z.boolean().optional(),
+  securityAlert: z.string().optional(),
+});
+export type FoxSseEvent = z.infer<typeof FoxSseEventSchema>;
+
+export const InitiateQuorumRequestSchema = z.object({
+  admin_id: z.string().min(1),
+  custodian_ids: z
+    .array(z.string().min(1))
+    .length(5, 'Exactly 5 distinct custodians are required'),
+});
+export type InitiateQuorumRequest = z.infer<typeof InitiateQuorumRequestSchema>;
+
+export const VerifyCustodianStepRequestSchema = z.object({
+  challenge_id: z.string().uuid(),
+  custodian_id: z.string().min(1),
+  submitted_otp: z.string().regex(/^\d{6}$/, 'OTP must be 6 digits'),
+});
+export type VerifyCustodianStepRequest = z.infer<typeof VerifyCustodianStepRequestSchema>;
+
 
