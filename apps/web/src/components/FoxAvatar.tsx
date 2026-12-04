@@ -240,7 +240,7 @@ export function FoxAvatar() {
           )}
         </AnimatePresence>
 
-        {/* Interactive Nine-Tailed Orange Fox Avatar Button */}
+        {/* Interactive Nine-Tailed Orange Fox Avatar (Chibi Kurama Reference Match) */}
         <motion.button
           type="button"
           onClick={() => {
@@ -249,13 +249,13 @@ export function FoxAvatar() {
             setAvatarState(next ? 'listening' : 'idle');
           }}
           aria-label="Toggle Kurama Nine-Tailed Fox AI Assistant"
-          whileHover={prefersReducedMotion ? undefined : { scale: 1.05 }}
-          whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+          whileHover={prefersReducedMotion ? undefined : { scale: 1.06 }}
+          whileTap={prefersReducedMotion ? undefined : { scale: 0.95 }}
           animate={
             prefersReducedMotion
               ? undefined
               : {
-                  y: avatarState === 'speaking' ? [0, -5, 0] : [0, -3, 0],
+                  y: avatarState === 'speaking' ? [0, -6, 0] : [0, -3.5, 0],
                 }
           }
           transition={{
@@ -263,91 +263,170 @@ export function FoxAvatar() {
             duration: avatarState === 'speaking' ? 0.45 : 2.8,
             ease: 'easeInOut',
           }}
-          className={`relative flex h-20 w-24 items-center justify-center rounded-2xl border bg-zinc-950/90 backdrop-blur-md shadow-2xl ${
+          className={`relative flex h-28 w-32 items-center justify-center bg-transparent focus:outline-none ${
             isAlert
-              ? 'border-red-500 shadow-[0_0_24px_rgba(239,68,68,0.5)]'
+              ? 'drop-shadow-[0_0_18px_rgba(239,68,68,0.85)]'
               : avatarState === 'thinking'
-                ? 'border-[#f27319] shadow-[0_0_24px_rgba(242,115,25,0.45)]'
-                : 'border-zinc-800 hover:border-[#f27319]/60'
+                ? 'drop-shadow-[0_0_18px_rgba(242,115,25,0.75)]'
+                : 'drop-shadow-[0_10px_18px_rgba(0,0,0,0.45)]'
           }`}
         >
-          <svg viewBox="0 0 120 100" className="h-18 w-22 overflow-visible">
-            {/* 9 Independently Animated Tails Fanning Behind Body */}
-            <g transform="translate(60, 74)">
-              {TAIL_ANGLES.map((baseAngle, idx) => (
-                <motion.path
-                  key={idx}
-                  d="M 0 0 C -8 -22, -4 -42, 0 -50 C 4 -42, 8 -22, 0 0 Z"
-                  fill="#f27319"
-                  stroke="#09090b"
-                  strokeWidth="1"
-                  style={{ originX: '0px', originY: '0px' }}
-                  animate={
-                    prefersReducedMotion
-                      ? { rotate: baseAngle }
-                      : {
-                          rotate:
-                            avatarState === 'thinking'
-                              ? [baseAngle - 12, baseAngle + 12, baseAngle - 12]
-                              : avatarState === 'speaking'
-                                ? [baseAngle - 8, baseAngle + 8, baseAngle - 8]
-                                : [baseAngle - 4, baseAngle + 4, baseAngle - 4],
-                        }
-                  }
-                  transition={{
-                    repeat: Infinity,
-                    duration: avatarState === 'thinking' ? 0.9 : 2.6,
-                    delay: idx * 0.08,
-                    ease: 'easeInOut',
-                  }}
-                />
-              ))}
+          <svg viewBox="0 0 220 170" className="h-full w-full overflow-visible">
+            <defs>
+              <linearGradient id="kuramaFur" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#ff7b1c" />
+                <stop offset="100%" stopColor="#e85d0c" />
+              </linearGradient>
+              <linearGradient id="kuramaTailShade" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#f97316" />
+                <stop offset="100%" stopColor="#c2410c" />
+              </linearGradient>
+            </defs>
+
+            {/* 9 Lush Pointed Tails Fanning Behind Body (Exact Reference Fan Silhouette) */}
+            <g transform="translate(110, 128)">
+              {TAIL_ANGLES.map((baseAngle, idx) => {
+                const isOuter = Math.abs(baseAngle) >= 39;
+                const scaleLen = isOuter ? 0.92 : 1.04;
+                return (
+                  <motion.g
+                    key={idx}
+                    style={{ originX: '0px', originY: '0px' }}
+                    animate={
+                      prefersReducedMotion
+                        ? { rotate: baseAngle }
+                        : {
+                            rotate:
+                              avatarState === 'thinking'
+                                ? [baseAngle - 11, baseAngle + 11, baseAngle - 11]
+                                : avatarState === 'speaking'
+                                  ? [baseAngle - 7, baseAngle + 7, baseAngle - 7]
+                                  : [baseAngle - 3.5, baseAngle + 3.5, baseAngle - 3.5],
+                          }
+                    }
+                    transition={{
+                      repeat: Infinity,
+                      duration: avatarState === 'thinking' ? 0.85 : 2.6,
+                      delay: idx * 0.08,
+                      ease: 'easeInOut',
+                    }}
+                  >
+                    <path
+                      d={`M 0 0 C -18 -26, -24 -64, 0 ${-92 * scaleLen} C 24 -64, 18 -26, 0 0 Z`}
+                      fill={idx % 2 === 0 ? 'url(#kuramaFur)' : 'url(#kuramaTailShade)'}
+                      stroke="#181210"
+                      strokeWidth="2.2"
+                      strokeLinejoin="round"
+                    />
+                  </motion.g>
+                );
+              })}
             </g>
 
-            {/* Fox Body */}
-            <ellipse cx="60" cy="76" rx="18" ry="14" fill="#f27319" stroke="#09090b" strokeWidth="1.5" />
-            {/* Cream Chest Fur */}
-            <ellipse cx="60" cy="78" rx="9" ry="8" fill="#fde6d2" />
+            {/* Seated Chibi Body & Paws */}
+            <g>
+              {/* Hind Paws tucked on left/right */}
+              <ellipse cx="86" cy="137" rx="13" ry="8" fill="#e85d0c" stroke="#181210" strokeWidth="2.2" />
+              <ellipse cx="134" cy="137" rx="13" ry="8" fill="#e85d0c" stroke="#181210" strokeWidth="2.2" />
 
-            {/* Articulated Head Group */}
+              {/* Torso */}
+              <path
+                d="M 82 110 C 78 134, 86 144, 110 144 C 134 144, 142 134, 138 110 Z"
+                fill="url(#kuramaFur)"
+                stroke="#181210"
+                strokeWidth="2.2"
+              />
+
+              {/* Front Paws */}
+              <ellipse cx="97" cy="135" rx="8" ry="11" fill="#ff7b1c" stroke="#181210" strokeWidth="2.2" />
+              <ellipse cx="123" cy="135" rx="8" ry="11" fill="#ff7b1c" stroke="#181210" strokeWidth="2.2" />
+              <line x1="95" y1="141" x2="95" y2="145" stroke="#181210" strokeWidth="1.5" />
+              <line x1="99" y1="141" x2="99" y2="145" stroke="#181210" strokeWidth="1.5" />
+              <line x1="121" y1="141" x2="121" y2="145" stroke="#181210" strokeWidth="1.5" />
+              <line x1="125" y1="141" x2="125" y2="145" stroke="#181210" strokeWidth="1.5" />
+            </g>
+
+            {/* Articulated Head & Giant Flared Ears */}
             <motion.g
-              style={{ originX: '60px', originY: '52px' }}
+              style={{ originX: '110px', originY: '95px' }}
               animate={{ rotate: headTilt }}
               transition={{ type: 'spring', stiffness: 220, damping: 26 }}
             >
-              {/* Left & Right Ears with Dark Inner Markings */}
-              <polygon points="36,44 26,16 50,34" fill="#f27319" stroke="#09090b" strokeWidth="1.5" />
-              <polygon points="37,40 31,22 46,34" fill="#18181b" />
-              <polygon points="84,44 94,16 70,34" fill="#f27319" stroke="#09090b" strokeWidth="1.5" />
-              <polygon points="83,40 89,22 74,34" fill="#18181b" />
+              {/* Left Giant Flared Ear + Dark Inner Marking */}
+              <path
+                d="M 74 74 C 54 50, 42 26, 46 14 C 62 22, 84 40, 96 64 Z"
+                fill="url(#kuramaFur)"
+                stroke="#181210"
+                strokeWidth="2.3"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M 74 68 C 58 48, 50 30, 52 21 C 64 28, 80 42, 90 61 Z"
+                fill="#181210"
+              />
 
-              {/* Head */}
-              <ellipse cx="60" cy="48" rx="22" ry="17" fill="#f27319" stroke="#09090b" strokeWidth="1.5" />
+              {/* Right Giant Flared Ear + Dark Inner Marking */}
+              <path
+                d="M 146 74 C 166 50, 178 26, 174 14 C 158 22, 136 40, 124 64 Z"
+                fill="url(#kuramaFur)"
+                stroke="#181210"
+                strokeWidth="2.3"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M 146 68 C 162 48, 170 30, 168 21 C 156 28, 140 42, 130 61 Z"
+                fill="#181210"
+              />
 
-              {/* Dark Eye-Mask Markings */}
-              <path d="M42,46 Q48,40 54,46 Q48,50 42,46 Z" fill="#18181b" />
-              <path d="M66,46 Q72,40 78,46 Q72,50 66,46 Z" fill="#18181b" />
+              {/* Chibi Head with Cheek Tufts */}
+              <path
+                d="M 68 92 C 62 90, 62 84, 70 81 C 72 64, 88 56, 110 56 C 132 56, 148 64, 150 81 C 158 84, 158 90, 152 92 C 154 106, 136 118, 110 118 C 84 118, 66 106, 68 92 Z"
+                fill="url(#kuramaFur)"
+                stroke="#181210"
+                strokeWidth="2.3"
+                strokeLinejoin="round"
+              />
+
+              {/* Dark Sweeping Eye-Mask Markings */}
+              <path
+                d="M 76 80 C 82 72, 96 74, 102 84 C 96 86, 86 96, 75 94 C 72 90, 72 84, 76 80 Z"
+                fill="#181210"
+              />
+              <path
+                d="M 144 80 C 138 72, 124 74, 118 84 C 124 86, 134 96, 145 94 C 148 90, 148 84, 144 80 Z"
+                fill="#181210"
+              />
 
               {/* Expressive Crimson Eyes with Cursor Tracking & Blink */}
               <g transform={`translate(${eyeOffset.x}, ${eyeOffset.y})`}>
+                {/* Left Eye */}
                 <ellipse
-                  cx="48"
-                  cy="46"
-                  rx="3.2"
-                  ry={isBlinking ? 0.5 : 3.6}
+                  cx="89"
+                  cy="85"
+                  rx="7"
+                  ry={isBlinking ? 0.8 : 7.5}
                   fill="#dc2626"
+                  stroke="#181210"
+                  strokeWidth="1.2"
                 />
+                {/* Right Eye */}
                 <ellipse
-                  cx="72"
-                  cy="46"
-                  rx="3.2"
-                  ry={isBlinking ? 0.5 : 3.6}
+                  cx="131"
+                  cy="85"
+                  rx="7"
+                  ry={isBlinking ? 0.8 : 7.5}
                   fill="#dc2626"
+                  stroke="#181210"
+                  strokeWidth="1.2"
                 />
                 {!isBlinking && (
                   <>
-                    <circle cx="49" cy="45" r="1" fill="#ffffff" />
-                    <circle cx="73" cy="45" r="1" fill="#ffffff" />
+                    {/* Slit Pupils */}
+                    <ellipse cx="89" cy="85.5" rx="1.6" ry="4.8" fill="#181210" />
+                    <ellipse cx="131" cy="85.5" rx="1.6" ry="4.8" fill="#181210" />
+                    {/* Specular Highlights */}
+                    <circle cx="91.5" cy="82" r="2" fill="#ffffff" />
+                    <circle cx="133.5" cy="82" r="2" fill="#ffffff" />
                   </>
                 )}
               </g>
@@ -355,32 +434,40 @@ export function FoxAvatar() {
               {/* Goggles equipped during 'demonstrating' state */}
               {avatarState === 'demonstrating' && (
                 <g>
-                  <rect x="40" y="40" width="16" height="11" rx="3" fill="#0dbfef" fillOpacity="0.35" stroke="#0dbfef" strokeWidth="1.5" />
-                  <rect x="64" y="40" width="16" height="11" rx="3" fill="#0dbfef" fillOpacity="0.35" stroke="#0dbfef" strokeWidth="1.5" />
-                  <line x1="56" y1="45" x2="64" y2="45" stroke="#0dbfef" strokeWidth="1.5" />
+                  <rect x="76" y="74" width="26" height="19" rx="5" fill="#0dbfef" fillOpacity="0.35" stroke="#0dbfef" strokeWidth="2.2" />
+                  <rect x="118" y="74" width="26" height="19" rx="5" fill="#0dbfef" fillOpacity="0.35" stroke="#0dbfef" strokeWidth="2.2" />
+                  <line x1="102" y1="83" x2="118" y2="83" stroke="#0dbfef" strokeWidth="2.2" />
                 </g>
               )}
 
-              {/* Nose & Mouth (animates when speaking) */}
-              <polygon points="58,54 62,54 60,57" fill="#09090b" />
-              <motion.ellipse
-                cx="60"
-                cy="60"
-                rx="3"
-                ry={avatarState === 'speaking' ? 2.8 : 0.8}
-                fill="#09090b"
-                animate={
-                  avatarState === 'speaking' && !prefersReducedMotion
-                    ? { ry: [0.8, 3, 1, 2.6, 0.8] }
-                    : undefined
-                }
-                transition={{ repeat: Infinity, duration: 0.35 }}
-              />
+              {/* Fox Nose & Cute Mouth */}
+              <polygon points="107,96 113,96 110,100" fill="#181210" />
+              {avatarState === 'speaking' ? (
+                <motion.ellipse
+                  cx="110"
+                  cy="106"
+                  rx="4.5"
+                  ry={3.5}
+                  fill="#7f1d1d"
+                  stroke="#181210"
+                  strokeWidth="1.6"
+                  animate={prefersReducedMotion ? undefined : { ry: [1.5, 4.2, 2, 3.8, 1.5] }}
+                  transition={{ repeat: Infinity, duration: 0.35 }}
+                />
+              ) : (
+                <path
+                  d="M 103 103 Q 106.5 107 110 102 Q 113.5 107 117 103"
+                  fill="none"
+                  stroke="#181210"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              )}
             </motion.g>
           </svg>
 
           {isAlert && (
-            <ShieldAlert className="absolute -top-2 -left-2 h-5 w-5 text-red-500 bg-zinc-950 rounded-full p-0.5" />
+            <ShieldAlert className="absolute -top-1 -left-1 h-5 w-5 text-red-500 bg-zinc-950 rounded-full p-0.5" />
           )}
         </motion.button>
       </div>
